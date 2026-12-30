@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>⚔️ 에테리아 연대기 — Aetheria Chronicles | 3D 오픈월드 판타지 RPG</title>
+<meta name="description" content="에테리아 연대기 — 성·숲·던전·드래곤이 살아 숨 쉬는 중세 판타지 3D 오픈월드 웹 RPG. 기사·마법사·궁수 3클래스, 드래곤 보스 이그니스, Google 로그인 클라우드 세이브.">
+<meta name="theme-color" content="#0d1220">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><text y='50' font-size='50'>⚔️</text></svg>">
+<link rel="stylesheet" href="/css/style.css">
+<script type="importmap">
+{ "imports": { "three": "/vendor/three/three.module.js", "three/addons/": "/vendor/three/jsm/" } }
+</script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<div id="app">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ===== 로딩 화면 ===== -->
+  <div id="loading">
+    <div class="loading-inner">
+      <div class="logo-crest">⚔️</div>
+      <h1 class="logo-title">에테리아 연대기</h1>
+      <div class="logo-sub">AETHERIA CHRONICLES</div>
+      <div class="loading-bar"><div id="loadingFill"></div></div>
+      <div id="loadingText">세계를 깨우는 중…</div>
+    </div>
+  </div>
+
+  <!-- ===== 타이틀 화면 ===== -->
+  <div id="titleScreen" class="hidden">
+    <div class="title-vignette"></div>
+    <div class="title-content">
+      <div class="title-badge">3D 오픈월드 판타지 RPG</div>
+      <div class="title-logo-row">
+        <div class="title-emblem">
+          <svg viewBox="0 0 64 64" width="58" height="58" aria-hidden="true"><path d="M32 4 L40 20 L56 22 L44 35 L47 52 L32 44 L17 52 L20 35 L8 22 L24 20 Z" fill="none" stroke="#ffd66b" stroke-width="2.5"/><path d="M32 14 L32 42 M24 24 L40 24" stroke="#ffe9b0" stroke-width="2.6" stroke-linecap="round"/></svg>
+        </div>
+        <div>
+          <h1 class="title-main">에테리아 연대기</h1>
+          <div class="title-sub">AETHERIA CHRONICLES</div>
+        </div>
+      </div>
+      <p class="title-tagline">성채의 깃발이 펄럭이고, 속삭임 숲에 안개가 내리며,<br>화염 용의 봉우리에서 이그니스가 눈을 뜬다.</p>
+      <div class="title-buttons">
+        <div id="googleBtnWrap">
+          <div id="googleBtn"></div>
+          <button id="btnGoogleCustom" class="btn btn-google hidden"><span class="g-icon">G</span> Google로 로그인</button>
+        </div>
+        <button id="btnContinue" class="btn btn-primary hidden">▶ 이어하기 <span id="continueInfo"></span></button>
+        <button id="btnGuest" class="btn btn-secondary">⚔️ 게스트로 모험 시작</button>
+        <div class="title-minor">
+          <button id="btnLeaderboard" class="btn btn-ghost">🏆 명예의 전당</button>
+          <button id="btnTitleSettings" class="btn btn-ghost">⚙️ 설정</button>
+        </div>
+      </div>
+      <div class="title-account" id="titleAccount">게스트 모드 — 진행 상황은 이 기기에 자동 저장됩니다.</div>
+    </div>
+    <div class="title-footer">
+      <span>v1.0.0</span><span>·</span><span>기사 · 마법사 · 궁수</span><span>·</span><span>5개 바이옴 오픈월드</span><span>·</span><span>거대 드래곤 보스</span>
+    </div>
+  </div>
+
+  <!-- ===== 직업 선택 화면 ===== -->
+  <div id="classScreen" class="hidden">
+    <div class="class-panel">
+      <div class="class-head">
+        <div class="class-eyebrow">모험을 시작하기 전에</div>
+        <h2>전설의 직업을 선택하세요</h2>
+        <p>세 가지 운명 중 하나를 골라 에테리아의 수호자가 되세요.</p>
+      </div>
+      <div id="classCards" class="class-cards"></div>
+      <div class="class-bottom">
+        <label class="name-field">모험가 이름 <input id="heroName" type="text" maxlength="12" placeholder="모험가" autocomplete="off"></label>
+        <div class="class-actions">
+          <button id="btnClassBack" class="btn btn-ghost">← 뒤로</button>
+          <button id="btnClassStart" class="btn btn-primary">⚔️ 모험 시작</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== HUD ===== -->
+  <div id="hud" class="hidden">
+    <!-- 좌상단 플레이어 프레임 -->
+    <div class="hud-player">
+      <div class="hud-portrait"><span id="hudClassIcon">🛡️</span><div class="hud-lv" id="hudLevel">1</div></div>
+      <div class="hud-bars">
+        <div class="hud-name-row"><span id="hudName">모험가</span><span id="hudClassTitle">철벽의 수호자</span></div>
+        <div class="bar bar-hp"><div id="hpFill" class="bar-fill"></div><span id="hpText">170 / 170</span></div>
+        <div class="bar bar-mp"><div id="mpFill" class="bar-fill"></div><span id="mpText">60 / 60</span></div>
+        <div class="bar bar-xp"><div id="xpFill" class="bar-fill"></div><span id="xpText">XP 0 / 70</span></div>
+        <div class="hud-buffs" id="hudBuffs"></div>
+      </div>
+    </div>
+
+    <!-- 상단 중앙: 지역 · 시간 · 보스 -->
+    <div class="hud-top">
+      <div class="hud-location"><span id="hudBiome">여명 마을</span><span class="sep">·</span><span id="hudTime">오전 10:00</span><span class="sep">·</span><span id="hudClock">☀️</span></div>
+      <div id="bossBar" class="boss-bar hidden">
+        <div class="boss-name"><span id="bossName">거대 화염 드래곤 이그니스</span><span id="bossPhase" class="boss-phase">1페이즈</span></div>
+        <div class="bar boss-hp"><div id="bossHpFill" class="bar-fill"></div></div>
+      </div>
+      <div id="fpsCounter" class="fps-counter hidden">60 FPS</div>
+    </div>
+
+    <!-- 우상단 메뉴 버튼 -->
+    <div class="hud-menu">
+      <div class="hud-gold" title="골드">🪙 <span id="hudGold">60</span></div>
+      <button class="hud-btn" data-modal="map" title="지도 (M)">🗺️<span>M</span></button>
+      <button class="hud-btn" data-modal="inventory" title="가방 (I)">🎒<span>I</span></button>
+      <button class="hud-btn" data-modal="quests" title="퀘스트 (J)">📜<span>J</span></button>
+      <button class="hud-btn" data-modal="leaderboard" title="명예의 전당">🏆</button>
+      <button class="hud-btn" data-modal="settings" title="설정 (Esc)">⚙️<span>Esc</span></button>
+    </div>
+
+    <!-- 우측 퀘스트 트래커 -->
+    <div class="quest-tracker" id="questTracker"></div>
+
+    <!-- 하단 중앙: 스킬·액션 바 -->
+    <div class="action-bar" id="actionBar">
+      <div class="potion-slot" id="potionHp" title="체력 물약 (Q)">
+        <div class="skill-icon">🧪</div><div class="skill-key" data-key="potionHp">Q</div><div class="potion-count" id="potionHpCount">3</div>
+      </div>
+      <div class="potion-slot" id="potionMp" title="마나 물약 (E)">
+        <div class="skill-icon">💧</div><div class="skill-key" data-key="potionMp">E</div><div class="potion-count" id="potionMpCount">2</div>
+      </div>
+      <div class="action-divider"></div>
+      <div class="skill-bar" id="skillBar"></div>
+      <div class="action-divider"></div>
+      <div class="basic-hint"><div class="mouse-ico">🖱️</div><div>좌클릭 공격<br><span>우클릭 방어</span></div></div>
+    </div>
+
+    <!-- 하단 좌측 상호작용 프롬프트 -->
+    <div id="interactPrompt" class="interact-prompt hidden"><span class="key" id="interactKey">F</span><span id="interactText">대화하기</span></div>
+
+    <!-- 락온 레티클 -->
+    <div id="lockReticle" class="lock-reticle hidden"><div class="reticle-ring"></div><div class="reticle-name" id="reticleName"></div></div>
+
+    <!-- 3D 월드 위 퀘스트/NPC 마커 레이어 -->
+    <div id="markerLayer"></div>
+    <div id="floatLayer"></div>
+
+    <!-- 배너 -->
+    <div id="banner" class="banner hidden"><div class="banner-title" id="bannerTitle"></div><div class="banner-sub" id="bannerSub"></div></div>
+
+    <!-- 토스트 -->
+    <div id="toasts"></div>
+  </div>
+
+  <!-- ===== 모바일 컨트롤 ===== -->
+  <div id="mobileControls" class="hidden">
+    <div id="joystick" class="joystick"><div id="joystickKnob" class="joystick-knob"></div></div>
+    <div class="mobile-buttons">
+      <div class="mob-skill-row" id="mobSkillRow"></div>
+      <div class="mob-main-row">
+        <button class="mob-btn mob-mini" id="mobPotionHp">🧪</button>
+        <button class="mob-btn mob-mini" id="mobDodge">💨</button>
+        <button class="mob-btn mob-mini" id="mobJump">⬆️</button>
+        <button class="mob-btn mob-mini" id="mobLock">🎯</button>
+        <button class="mob-btn mob-attack" id="mobAttack">⚔️</button>
+      </div>
+      <button class="mob-btn mob-interact hidden" id="mobInteract">✋</button>
+    </div>
+  </div>
+
+  <!-- ===== 대화 상자 ===== -->
+  <div id="dialogue" class="dialogue hidden">
+    <div class="dialogue-card">
+      <div class="dialogue-head">
+        <div class="dialogue-portrait" id="dialogueIcon">🧙</div>
+        <div><div class="dialogue-name" id="dialogueName">엘더 아서</div><div class="dialogue-role" id="dialogueRole">마을 원로</div></div>
+      </div>
+      <div class="dialogue-lines" id="dialogueLines"></div>
+      <div class="dialogue-actions" id="dialogueActions"></div>
+    </div>
+  </div>
+
+  <!-- ===== 모달 레이어 ===== -->
+  <div id="modalLayer" class="modal-layer hidden">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+
+    <!-- 가방 -->
+    <div class="modal hidden" id="modal-inventory">
+      <div class="modal-head"><h2>🎒 장비 & 가방</h2><button class="modal-close" data-close>✕</button></div>
+      <div class="modal-body inventory-body">
+        <div class="inv-left">
+          <div class="section-title">착용 장비</div>
+          <div id="equipSlots" class="equip-slots"></div>
+          <div class="section-title">능력치</div>
+          <div id="statList" class="stat-list"></div>
+        </div>
+        <div class="inv-right">
+          <div class="section-title">가방 <span id="invCount" class="dim"></span></div>
+          <div id="invGrid" class="inv-grid"></div>
+          <div id="invDetail" class="inv-detail">아이템을 선택하면 자세히 볼 수 있어요.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 퀘스트 -->
+    <div class="modal hidden" id="modal-quests">
+      <div class="modal-head"><h2>📜 퀘스트 일지</h2><button class="modal-close" data-close>✕</button></div>
+      <div class="modal-body quest-body">
+        <div class="section-title">메인 스토리</div>
+        <div id="mainQuestList" class="quest-list"></div>
+        <div class="section-title">곁가지 의뢰 (반복 가능)</div>
+        <div id="sideQuestList" class="quest-list"></div>
+      </div>
+    </div>
+
+    <!-- 지도 -->
+    <div class="modal hidden" id="modal-map">
+      <div class="modal-head"><h2>🗺️ 에테리아 월드 맵</h2><button class="modal-close" data-close>✕</button></div>
+      <div class="modal-body map-body">
+        <div class="map-wrap"><canvas id="worldMap" width="820" height="820"></canvas></div>
+        <div class="map-side">
+          <div class="section-title">웨이포인트 (클릭해 이동)</div>
+          <div id="waypointList" class="waypoint-list"></div>
+          <div class="map-legend">
+            <div><i class="dot dot-player"></i> 현재 위치</div>
+            <div><i class="dot dot-npc"></i> NPC</div>
+            <div><i class="dot dot-enemy"></i> 몬스터</div>
+            <div><i class="dot dot-boss"></i> 드래곤 보스</div>
+            <div><i class="dot dot-way"></i> 웨이포인트</div>
+            <div><i class="dot dot-chest"></i> 보물 상자</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 상점 -->
+    <div class="modal hidden" id="modal-shop">
+      <div class="modal-head"><h2 id="shopTitle">🛒 상점</h2><span class="shop-gold">🪙 <span id="shopGold">0</span></span><button class="modal-close" data-close>✕</button></div>
+      <div class="modal-body shop-body">
+        <div class="shop-tabs" id="shopTabs">
+          <button class="shop-tab active" data-tab="buy">구매</button>
+          <button class="shop-tab" data-tab="sell">판매</button>
+          <button class="shop-tab" data-tab="upgrade">강화</button>
+        </div>
+        <div id="shopList" class="shop-list"></div>
+        <div id="shopMsg" class="shop-msg"></div>
+      </div>
+    </div>
+
+    <!-- 설정 -->
+    <div class="modal hidden" id="modal-settings">
+      <div class="modal-head"><h2>⚙️ 설정</h2><button class="modal-close" data-close>✕</button></div>
+      <div class="modal-body settings-body">
+        <div class="settings-tabs" id="settingsTabs">
+          <button class="set-tab active" data-tab="graphics">🖥️ 그래픽</button>
+          <button class="set-tab" data-tab="audio">🔊 소리</button>
+          <button class="set-tab" data-tab="controls">🎮 조작 · 카메라</button>
+          <button class="set-tab" data-tab="account">👤 계정 · 세이브</button>
+        </div>
+        <div id="settingsPane" class="settings-pane"></div>
+      </div>
+    </div>
+
+    <!-- 명예의 전당 -->
+    <div class="modal hidden" id="modal-leaderboard">
+      <div class="modal-head"><h2>🏆 명예의 전당</h2><button class="modal-close" data-close>✕</button></div>
+      <div class="modal-body leaderboard-body">
+        <div class="lb-tabs" id="lbTabs">
+          <button class="lb-tab active" data-sort="level">레벨</button>
+          <button class="lb-tab" data-sort="boss">보스 격파</button>
+          <button class="lb-tab" data-sort="speed">최속 격파</button>
+          <button class="lb-tab" data-sort="gold">골드</button>
+        </div>
+        <div id="lbList" class="lb-list"></div>
+        <div id="lbNote" class="lb-note"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 사망 화면 ===== -->
+  <div id="deathScreen" class="death-screen hidden">
+    <div class="death-card">
+      <div class="death-skull">💀</div>
+      <h2>쓰러졌습니다…</h2>
+      <p>하지만 에테리아의 이야기는 계속됩니다.</p>
+      <button id="btnRespawn" class="btn btn-primary">✨ 여명 마을에서 부활</button>
+    </div>
+  </div>
+
+  <!-- ===== 레벨업 ===== -->
+  <div id="levelUp" class="level-up hidden">
+    <div class="level-up-inner"><div class="lu-eyebrow">LEVEL UP</div><div class="lu-num" id="levelUpNum">2</div><div class="lu-label">레벨이 올랐습니다!</div></div>
+  </div>
+
+  <!-- ===== 커스텀 알림/확인 ===== -->
+  <div id="confirmBox" class="confirm-box hidden">
+    <div class="confirm-card"><div id="confirmText"></div><div class="confirm-actions"><button id="confirmNo" class="btn btn-ghost">취소</button><button id="confirmYes" class="btn btn-primary">확인</button></div></div>
+  </div>
+
+  <!-- ===== 키 리바인딩 오버레이 ===== -->
+  <div id="rebindOverlay" class="rebind-overlay hidden"><div class="rebind-card"><div id="rebindAction">앞으로</div><div class="rebind-hint">새 키를 누르세요… <span>(Esc 취소)</span></div></div></div>
+</div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

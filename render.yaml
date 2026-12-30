@@ -1,0 +1,27 @@
+# Render Blueprint — GitHub에 올린 뒤 Render > New > Blueprint 로 이 저장소를 연결하면 자동 배포됩니다.
+# 수동으로 New > Web Service 를 만들어도 됩니다: Runtime Node, Plan Free, Build `npm install`, Start `npm start`, Health Check `/healthz`
+services:
+  - type: web
+    name: aetheria-chronicles
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # 구글 로그인을 켜려면 Google Cloud OAuth 웹 클라이언트 ID를 넣으세요. (GOOGLE_LOGIN_SETUP.md 참고)
+      # - key: GOOGLE_CLIENT_ID
+      #   sync: false
+      # 클라우드 세이브를 영구 보관하려면 Upstash Redis(REST)를 연결하세요.
+      # - key: UPSTASH_REDIS_REST_URL
+      #   sync: false
+      # - key: UPSTASH_REDIS_REST_TOKEN
+      #   sync: false
+      # - key: DATABASE_URL
+      #   sync: false
+      # 세션 서명 비밀키 (비워 두면 서버가 랜덤 생성 — 재배포 시 로그인이 풀릴 수 있음)
+      # - key: SESSION_SECRET
+      #   sync: false
