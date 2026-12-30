@@ -5,7 +5,7 @@
 중세 판타지 **3D 오픈월드 웹 RPG** — 기사 · 마법사 · 궁수 3클래스, SD(치비) 캐릭터, 거대 화염 드래곤 보스, Google 로그인 클라우드 세이브.
 Node.js + Express + Three.js(r170, 로컬 벤더링) · **100% 무료 스택** (Render Free Web Service).
 
-🌐 라이브: <https://aetheria-chronicles.onrender.com> (Render 무료 플랜 — 15분 미사용 시 슬립, 첫 접속에 ~30초 콜드 스타트)
+🌐 라이브: <https://aeth.onrender.com> (Render 무료 플랜 — 15분 미사용 시 슬립, 첫 접속에 ~30초 콜드 스타트)
 
 ---
 
@@ -93,6 +93,7 @@ public/js/game.js         플레이어·전투·스킬·AI·보스·퀘스트·�
 public/js/ui.js           HUD·모달·지도·설정·상점·리더보드
 public/js/audio.js        Web Audio 절차적 사운드
 public/js/main.js         부트스트랩·입력·루프·Google 로그인·세이브
+public/assets/logo.png   타이틀 문장 · 파비콘 · OG 이미지
 public/vendor/three/      Three.js r170 로컬 번들 (CDN 의존 없음)
 tests/                    server.test.js · e2e.js · tour.js · shots.js · cute.js · smoke.js
 ```

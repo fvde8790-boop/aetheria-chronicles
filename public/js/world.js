@@ -502,9 +502,9 @@ export function createWorld(scene, renderer) {
   // ---- 낮/밤 ----
   let time = 0.4; let timeFrozen = false; let elapsed = 0; let qualityScale = 1;
   const DAY_LENGTH = 480;
-  const cTopN = new THREE.Color(0x050817), cTopD = new THREE.Color(0x2f74d8), cTopS = new THREE.Color(0x5a3d86);
-  const cHorN = new THREE.Color(0x121c42), cHorD = new THREE.Color(0xa9d9ff), cHorS = new THREE.Color(0xff8a56);
-  const cSunD = new THREE.Color(0xfff2d6), cSunS = new THREE.Color(0xff9552), cSunN = new THREE.Color(0x8fa8ff);
+  const cTopN = new THREE.Color(0x0c1644), cTopD = new THREE.Color(0x2f74d8), cTopS = new THREE.Color(0x5a3d86);
+  const cHorN = new THREE.Color(0x22336e), cHorD = new THREE.Color(0xa9d9ff), cHorS = new THREE.Color(0xff8a56);
+  const cSunD = new THREE.Color(0xfff2d6), cSunS = new THREE.Color(0xff9552), cSunN = new THREE.Color(0xaec6ff);
   const cFogTmp = new THREE.Color(); const cSunDir = new THREE.Vector3();
   const env = { day: 1, night: 0, sunset: 0, elev: 1 };
   let sunDir = new THREE.Vector3(0.4, 0.8, 0.3);
@@ -514,7 +514,7 @@ export function createWorld(scene, renderer) {
     const a = (t - 0.25) * PI * 2;
     const elev = sin(a);
     sunDir = new THREE.Vector3(cos(a) * 0.78, Math.max(0.06, elev), 0.42).normalize();
-    if (elev < 0) sunDir.set(-cos(a) * 0.55, Math.max(0.25, -elev * 0.9), 0.3).normalize(); // 달빛
+    if (elev < 0) sunDir.set(-cos(a) * 0.45, Math.max(0.55, -elev * 0.85), 0.4).normalize(); // 달빛
     const day = smoothstep(-0.06, 0.28, elev);
     const night = 1 - smoothstep(-0.14, 0.1, elev);
     const sunset = clamp(1 - Math.abs(elev) / 0.34, 0, 1) * (elev > -0.2 ? 1 : 0);
@@ -529,18 +529,21 @@ export function createWorld(scene, renderer) {
     skyUniforms.sunGlow.value = 0.4 + day * 0.9 + sunset * 0.8;
     cFogTmp.copy(hor).lerp(top, 0.22);
     scene.fog.color.copy(cFogTmp);
-    scene.fog.density = (0.00095 + night * 0.00065) * qualityScale;
+    scene.fog.density = (0.0009 + night * 0.00042) * qualityScale;
     scene.background.copy(hor).lerp(top, 0.3);
 
     sun.color.copy(cSunN.clone().lerp(cSunD, day).lerp(cSunS, sunset * 0.85));
-    sun.intensity = 0.32 + 2.25 * day + 0.6 * sunset;
+    sun.intensity = 0.95 + 1.65 * day + 0.6 * sunset;
     sun.position.set(px + sunDir.x * 130, Math.max(20, sunDir.y * 130), pz + sunDir.z * 130);
     sun.target.position.set(px, 0, pz); sun.target.updateMatrixWorld();
-    hemi.color.copy(hor); hemi.groundColor.setHex(0x3b4a2c).lerp(new THREE.Color(0x1a2238), night * 0.7);
-    hemi.intensity = 0.42 + 0.72 * day;
-    ambient.intensity = 0.2 + 0.18 * day;
-    if (renderer) renderer.toneMappingExposure = 0.92 + 0.16 * day + 0.06 * sunset;
+    hemi.color.copy(hor).lerp(new THREE.Color(0x4a6fe0), night * 0.4);
+    hemi.groundColor.setHex(0x3b4a2c).lerp(new THREE.Color(0x26335a), night * 0.7);
+    hemi.intensity = 0.62 + 0.52 * day;
+    ambient.color.copy(cSunN).lerp(new THREE.Color(0xffffff), day);
+    ambient.intensity = 0.36 + 0.04 * day;
+    if (renderer) renderer.toneMappingExposure = 1.02 + 0.08 * day + 0.04 * sunset;
     starMat.opacity = night * 0.95;
+    starMat.size = 2.5;
     cloudMat.opacity = 0.9 - night * 0.5;
     cloudMat.emissiveIntensity = 0.2 + 0.4 * day;
     M.windowMat.emissiveIntensity = 0.45 + night * 2.6 + sunset * 0.8;

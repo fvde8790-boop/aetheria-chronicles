@@ -16,7 +16,7 @@
    - 이름: `Aetheria Web`
    - **승인된 자바스크립트 출처**:
      - `http://localhost:3000` (로컬 테스트용)
-     - `https://aetheria-chronicles.onrender.com` (라이브)
+     - `https://aeth.onrender.com` (라이브)
    - **승인된 리디렉션 URI**: 필요 없음 (GIS ID 토큰 방식은 리디렉션이 없습니다)
    - 만들기 → 표시되는 **클라이언트 ID** (`....apps.googleusercontent.com`) 복사
 
