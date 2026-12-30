@@ -2,7 +2,7 @@
 # 수동으로 New > Web Service 를 만들어도 됩니다: Runtime Node, Plan Free, Build `npm install`, Start `npm start`, Health Check `/healthz`
 services:
   - type: web
-    name: aeth
+    name: etria
     runtime: node
     plan: free
     buildCommand: npm install

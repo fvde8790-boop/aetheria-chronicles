@@ -5,7 +5,7 @@
 중세 판타지 **3D 오픈월드 웹 RPG** — 기사 · 마법사 · 궁수 3클래스, SD(치비) 캐릭터, 거대 화염 드래곤 보스, Google 로그인 클라우드 세이브.
 Node.js + Express + Three.js(r170, 로컬 벤더링) · **100% 무료 스택** (Render Free Web Service).
 
-🌐 라이브: <https://aeth.onrender.com> (Render 무료 플랜 — 15분 미사용 시 슬립, 첫 접속에 ~30초 콜드 스타트)
+🌐 라이브: <https://etria.onrender.com> (Render 무료 플랜 — 15분 미사용 시 슬립, 첫 접속에 ~30초 콜드 스타트)
 
 ---
 
