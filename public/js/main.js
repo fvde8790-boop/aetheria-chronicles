@@ -1,4 +1,4 @@
-// ⚔️ 에테리아 연대기 — 진입점 (부트스트랩 · 입력 · 루프 · Google 로그인 · 세이브 · 설정 적용)
+// ⚔️ 에테리아 연대기 — 진입점 (부트스트랩 · 입력 · 루프 · Google/Discord 로그인 · 세이브 · 설정 적용)
 import * as THREE from 'three';
 import { createWorld } from './world.js';
 import { createGame } from './game.js';
@@ -117,6 +117,7 @@ async function boot() {
   ui.updateLoginUI(user, config);
   ui.showTitle(getContinueSaveInfo());
   setupGoogleLogin();
+  handleAuthQuery();
   window.addEventListener('resize', onResize);
   bindInput();
   booted = true;
@@ -144,6 +145,7 @@ function makeHooks() {
     onContinue: () => { const s = getContinueSave(); if (s) startGame(s); else ui.showClassSelect('knight'); },
     onStartGame: (cls, name) => handleStartGame(cls, name),
     onLoginGoogle: () => triggerGoogleLogin(),
+    onLoginDiscord: () => triggerDiscordLogin(),
     onLogout: async () => { try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (_) {} user = null; serverSave = null; ui.updateLoginUI(user, config); ui.toast('로그아웃했어요.', 'info'); if (ui.isModalOpen()) ui.renderSettings(); },
     onSettingsChange: (key, value) => changeSetting(key, value),
     onRebind: (action, code) => { settings.keys[action] = code; saveSettings(); if (game.running) ui.buildSkillBar(); },
@@ -169,8 +171,15 @@ function makeHooks() {
 }
 
 // ---------------------------------------------------------------------------
-// Google 로그인 (Google Identity Services)
+// Google 로그인 (Google Identity Services) + Discord 로그인 (OAuth2 Authorization Code)
 // ---------------------------------------------------------------------------
+const AUTH_ERROR_MESSAGES = {
+  discord_not_configured: 'Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중 — 게스트 모드로 자동 저장돼요.',
+  discord_denied: 'Discord 로그인을 취소했어요. 게스트 모드로 계속 플레이할 수 있어요.',
+  discord_state_mismatch: 'Discord 로그인 확인 값이 일치하지 않아요. 다시 시도해 주세요.',
+  discord_failed: 'Discord 로그인에 실패했어요. 잠시 후 다시 시도해 주세요.',
+  discord_error: 'Discord 로그인에 실패했어요. 다시 시도해 주세요.',
+};
 function setupGoogleLogin() {
   if (!config.googleLoginEnabled || !config.googleClientId) { ui.updateLoginUI(user, config); return; }
   const tryInit = (tries = 0) => {
@@ -185,17 +194,54 @@ function setupGoogleLogin() {
       } catch (err) { console.warn('[gis] init 실패', err.message); }
     }
     if (tries < 40) setTimeout(() => tryInit(tries + 1), 250);
-    else ui.updateLoginUI(user, config);
+    else {
+      // GIS 모듈을 끝내 불러오지 못하면 커스텀 Google 버튼이라도 눌러볼 수 있게 남김
+      document.getElementById('btnGoogleCustom')?.classList.remove('hidden');
+      ui.updateLoginUI(user, config);
+    }
   };
   tryInit();
 }
 function triggerGoogleLogin() {
   if (!config.googleLoginEnabled || !config.googleClientId) {
-    ui.toast('Google 로그인은 서버에 GOOGLE_CLIENT_ID를 설정하면 활성화돼요. 지금은 게스트로 모험할 수 있어요!', 'info');
+    ui.toast('Google 로그인 키(GOOGLE_CLIENT_ID) 설정 대기 중 — 게스트 모드로 자동 저장돼요.', 'info');
     return;
   }
   if (window.google?.accounts?.id) { window.google.accounts.id.prompt(); }
   else ui.toast('Google 로그인 모듈을 불러오는 중이에요… 잠시 후 다시 시도해 주세요.', 'info');
+}
+function triggerDiscordLogin() {
+  if (!config.discordLoginEnabled) {
+    ui.toast('Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중 — 게스트 모드로 자동 저장돼요.', 'info');
+    return;
+  }
+  // Discord OAuth2 → /api/auth/discord/callback → /?auth=discord_ok 로 돌아옴
+  window.location.assign('/api/auth/discord');
+}
+// 로그인 후 돌아온 ?auth=... / ?auth_error=... 를 토스트로 보여주고 주소창을 깨끗이 정리
+function handleAuthQuery() {
+  let auth = null; let err = null;
+  try {
+    const url = new URL(window.location.href);
+    auth = url.searchParams.get('auth');
+    err = url.searchParams.get('auth_error');
+    if (!auth && !err) return;
+    url.searchParams.delete('auth');
+    url.searchParams.delete('auth_error');
+    const qs = url.searchParams.toString();
+    window.history.replaceState(null, '', url.pathname + (qs ? `?${qs}` : '') + url.hash);
+  } catch (_) { return; }
+  if (auth === 'discord_ok') {
+    if (user) {
+      ui.toast(`Discord 로그인 완료! 환영합니다, ${user.name}님`, 'quest');
+      audio.sfx('quest');
+      if (!serverSave && localSave) ui.toast('이 기기의 게스트 세이브를 이어서 클라우드에 저장할 수 있어요.', 'info');
+    } else {
+      ui.toast('Discord 로그인 세션을 확인하지 못했어요. 다시 시도해 주세요.', 'warn');
+    }
+  } else if (err) {
+    ui.toast(AUTH_ERROR_MESSAGES[err] || '로그인에 실패했어요. 다시 시도해 주세요.', 'warn');
+  }
 }
 async function onGoogleCredential(resp) {
   if (!resp?.credential) return;

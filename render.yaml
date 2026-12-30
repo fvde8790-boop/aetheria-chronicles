@@ -15,6 +15,13 @@ services:
       # 구글 로그인을 켜려면 Google Cloud OAuth 웹 클라이언트 ID를 넣으세요. (GOOGLE_LOGIN_SETUP.md 참고)
       # - key: GOOGLE_CLIENT_ID
       #   sync: false
+      # 디스코드 로그인을 켜려면 Discord Developer Portal OAuth2 앱의 Client ID/Secret을 넣으세요. (DISCORD_LOGIN_SETUP.md 참고)
+      # - key: DISCORD_CLIENT_ID
+      #   sync: false
+      # - key: DISCORD_CLIENT_SECRET
+      #   sync: false
+      # - key: DISCORD_REDIRECT_URI   # (선택) 비워두면 요청 호스트 기준 자동 계산
+      #   sync: false
       # 클라우드 세이브를 영구 보관하려면 Upstash Redis(REST)를 연결하세요.
       # - key: UPSTASH_REDIS_REST_URL
       #   sync: false

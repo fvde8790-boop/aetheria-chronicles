@@ -36,20 +36,54 @@ async function step(name, fn) {
   await until(() => window.__AETHERIA_READY === true, 60000);
 
   // ---- A. 타이틀 ----
-  await step('A1. 타이틀 화면 · 로고 · 버튼 표시', async () => {
+  await step('A1. 타이틀 화면 · 로고 · Google/Discord 버튼 표시', async () => {
     const r = await ev(() => ({
       title: !document.getElementById('titleScreen').classList.contains('hidden'),
       logo: document.querySelector('.title-main')?.textContent || '',
       guest: !!document.getElementById('btnGuest'),
       google: !document.getElementById('btnGoogleCustom').classList.contains('hidden'),
+      discord: (() => {
+        const b = document.getElementById('btnDiscordLogin'); if (!b) return null;
+        const rc = b.getBoundingClientRect(); const g = document.getElementById('btnGoogleCustom').getBoundingClientRect();
+        return { visible: !b.classList.contains('hidden') && rc.width > 0 && rc.height > 0, text: b.textContent.trim(), bg: getComputedStyle(b).backgroundColor, svg: !!b.querySelector('svg'), below: rc.top >= g.bottom - 1, l: rc.left, r: rc.right, t: rc.top, bt: rc.bottom, vw: innerWidth, vh: innerHeight };
+      })(),
+      account: document.getElementById('titleAccount').textContent,
       cont: document.getElementById('btnContinue').classList.contains('hidden'),
     }));
     assert(r.title && r.logo.includes('에테리아 연대기') && r.guest && r.google && r.cont, JSON.stringify(r));
+    assert(r.discord && r.discord.visible && r.discord.text === 'Discord로 로그인' && r.discord.svg && r.discord.bg === 'rgb(88, 101, 242)' && r.discord.below, JSON.stringify(r.discord));
+    assert(r.discord.l >= 0 && r.discord.r <= r.discord.vw && r.discord.t >= 0 && r.discord.bt <= r.discord.vh, JSON.stringify(r.discord));
+    assert(r.account.includes('Google 로그인 키(GOOGLE_CLIENT_ID) 설정 대기 중') && r.account.includes('Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중'), r.account);
   });
   await step('A2. Google 로그인 미설정 안내 토스트', async () => {
     await page.click('#btnGoogleCustom'); await sleep(300);
     const t = await ev(() => document.getElementById('toasts').textContent);
     assert(t.includes('GOOGLE_CLIENT_ID'), t);
+  });
+  await step('A3. Discord 로그인 미설정 클릭 → 친절한 안내 토스트 · 페이지 이동 없음', async () => {
+    const before = page.url();
+    await page.click('#btnDiscordLogin'); await sleep(300);
+    const t = await ev(() => document.getElementById('toasts').textContent);
+    assert(t.includes('Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중') && t.includes('게스트 모드'), t);
+    assert(page.url() === before, '페이지 이동 없음: ' + page.url());
+  });
+  await step('A4. 로그인 표시: 제공자 배지(Discord/Google) + 아바타 UI 렌더', async () => {
+    const r = await ev(() => {
+      const ui = window.__AETHERIA__.ui; const cfg = ui.config;
+      const acc = document.getElementById('titleAccount');
+      ui.updateLoginUI({ name: '히어로', email: 'hero@example.com', picture: '', provider: 'discord' }, cfg);
+      const disc = {
+        text: acc.textContent, badge: acc.querySelector('.provider-badge.provider-discord')?.textContent || '', svg: !!acc.querySelector('.provider-badge svg'),
+        avatar: !!acc.querySelector('.tc-avatar'), googleHidden: document.getElementById('googleBtnWrap').classList.contains('hidden'), discordHidden: document.getElementById('btnDiscordLogin').classList.contains('hidden'),
+      };
+      ui.updateLoginUI({ name: '테스터', email: 't@example.com', picture: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', provider: 'google' }, cfg);
+      const g = { badge: acc.querySelector('.provider-badge.provider-google')?.textContent || '', img: !!acc.querySelector('.tc-avatar img'), text: acc.textContent };
+      ui.updateLoginUI(null, cfg);
+      return { disc, g, restored: !document.getElementById('btnDiscordLogin').classList.contains('hidden') && !document.getElementById('googleBtnWrap').classList.contains('hidden') };
+    });
+    assert(r.disc.text.includes('히어로') && r.disc.text.includes('hero@example.com') && r.disc.badge === 'Discord' && r.disc.svg && r.disc.avatar && r.disc.googleHidden && r.disc.discordHidden, JSON.stringify(r.disc));
+    assert(r.g.badge === 'Google' && r.g.img && r.g.text.includes('t@example.com'), JSON.stringify(r.g));
+    assert(r.restored, '게스트 상태 복원');
   });
 
   // ---- B. 직업 선택 & 시작 ----
@@ -308,10 +342,46 @@ async function step(name, fn) {
     const r2 = await ev(() => ({ q: window.__AETHERIA__.game.settings.quality, sel: document.querySelector('#settingsPane select').value }));
     assert(r2.q === 'high', JSON.stringify(r2));
   });
-  await step('J4. 계정 탭 — 게스트 상태 · 저장 버튼', async () => {
+  await step('J4. 계정 탭 — 게스트 상태 · Google/Discord 로그인 버튼 · 미설정 안내 · 저장 버튼', async () => {
     await ev(() => document.querySelector('#settingsTabs [data-tab="account"]').click()); await sleep(250);
-    const r = await ev(() => ({ text: document.getElementById('settingsPane').textContent, btns: [...document.querySelectorAll('#settingsPane .acct-btns .btn')].map((b) => b.textContent) }));
+    const r = await ev(() => {
+      const pane = document.getElementById('settingsPane');
+      const dBtn = pane.querySelector('.acct-logins .btn-discord'); const gBtn = pane.querySelector('.acct-logins .btn-google');
+      return {
+        text: pane.textContent,
+        btns: [...document.querySelectorAll('#settingsPane .acct-btns .btn')].map((b) => b.textContent),
+        hasDiscord: !!dBtn, hasGoogle: !!gBtn,
+        discordBg: dBtn ? getComputedStyle(dBtn).backgroundColor : '', discordText: dBtn ? dBtn.textContent.trim() : '', discordSvg: !!(dBtn && dBtn.querySelector('svg')),
+        below: !!(dBtn && gBtn && dBtn.getBoundingClientRect().top >= gBtn.getBoundingClientRect().bottom - 1),
+      };
+    });
     assert(r.text.includes('게스트 모드') && r.btns.some((b) => b.includes('지금 저장')) && r.btns.some((b) => b.includes('내보내기')) && r.btns.some((b) => b.includes('불러오기')), JSON.stringify(r));
+    assert(r.hasGoogle && r.hasDiscord && r.discordText === 'Discord로 로그인' && r.discordBg === 'rgb(88, 101, 242)' && r.discordSvg && r.below, JSON.stringify(r));
+    assert(r.text.includes('Google 로그인 키(GOOGLE_CLIENT_ID) 설정 대기 중') && r.text.includes('Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중'), r.text);
+    // 설정 모달 위에서 Discord 버튼 클릭 → 토스트가 모달(z-index 50) 위에 보여야 함
+    await ev(() => document.querySelector('#settingsPane .acct-logins .btn-discord').click()); await sleep(300);
+    const t = await ev(() => { const el = document.getElementById('toasts'); const rc = el.getBoundingClientRect(); return { text: el.textContent, z: Number(getComputedStyle(el).zIndex || 0), visible: rc.width > 0 && rc.height > 0 }; });
+    assert(t.text.includes('DISCORD_CLIENT_ID/SECRET') && t.visible && t.z >= 50, JSON.stringify(t));
+  });
+  await step('J5. 계정 탭 — Discord/Google 로그인 상태 표시(배지·아바타·로그아웃) 렌더', async () => {
+    const r = await ev(() => {
+      const ui = window.__AETHERIA__.ui; const orig = ui.hooks.getUser; const pane = document.getElementById('settingsPane');
+      ui.hooks.getUser = () => ({ name: '히어로', email: 'hero@example.com', picture: '', provider: 'discord' });
+      ui.renderSettings();
+      const out = {
+        badge: pane.querySelector('.acct-status .provider-badge')?.textContent || '', text: pane.textContent,
+        logout: [...pane.querySelectorAll('.acct-btns .btn')].map((b) => b.textContent).find((x) => x.includes('로그아웃')) || '',
+        avatar: !!pane.querySelector('.acct-status .acct-avatar'), noLoginBox: !pane.querySelector('.acct-logins'),
+      };
+      ui.hooks.getUser = () => ({ name: '테스터', email: 't@example.com', picture: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', provider: 'google' });
+      ui.renderSettings();
+      out.googleBadge = pane.querySelector('.acct-status .provider-badge')?.textContent || '';
+      out.googleImg = !!pane.querySelector('.acct-status .acct-avatar img');
+      ui.hooks.getUser = orig; ui.renderSettings();
+      return out;
+    });
+    assert(r.badge === 'Discord' && r.logout.includes('Discord 로그아웃') && r.text.includes('hero@example.com') && r.avatar && r.noLoginBox, JSON.stringify(r));
+    assert(r.googleBadge === 'Google' && r.googleImg, JSON.stringify(r));
     await key('Escape'); await sleep(300);
     const closed = await ev(() => window.__AETHERIA__.state().modal);
     assert(closed === null, closed);
@@ -393,6 +463,24 @@ async function step(name, fn) {
     assert(r.cls === 'knight' && r.a && r.guard > 0 && r.b && r.charge >= 0 && r.c && r.cd2 > 0, JSON.stringify(r));
   });
 
+  // ---- Q. 로그인 후 돌아온 쿼리(?auth / ?auth_error) 처리 ----
+  await step('Q1. ?auth_error=discord_not_configured → 안내 토스트 + 주소창 정리(나머지 쿼리 유지)', async () => {
+    await page.goto(base + '/?auth_error=discord_not_configured&foo=bar', { waitUntil: 'domcontentloaded' });
+    await until(() => window.__AETHERIA_READY === true, 60000);
+    await sleep(300);
+    const r = await ev(() => ({ search: location.search, toast: document.getElementById('toasts').textContent }));
+    assert(r.search === '?foo=bar', 'auth_error만 제거: ' + r.search);
+    assert(r.toast.includes('Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중'), r.toast);
+  });
+  await step('Q2. ?auth=discord_ok (세션 없음) → 안내 토스트 + 주소창 정리', async () => {
+    await page.goto(base + '/?auth=discord_ok', { waitUntil: 'domcontentloaded' });
+    await until(() => window.__AETHERIA_READY === true, 60000);
+    await sleep(300);
+    const r = await ev(() => ({ search: location.search, href: location.href, toast: document.getElementById('toasts').textContent }));
+    assert(r.search === '' && r.href === base + '/', r.href);
+    assert(r.toast.includes('Discord 로그인 세션을 확인하지 못했어요'), r.toast);
+  });
+
   // ---- O. 콘솔 오류 ----
   await step('O1. 콘솔 오류 0건', async () => { assert(consoleErrors.length === 0, `${consoleErrors.length}건: ${consoleErrors.slice(0, 3).join(' | ')}`); });
 
@@ -405,6 +493,13 @@ async function step(name, fn) {
   mob.on('pageerror', (e) => mobErrors.push(e.message));
   await mob.goto(base + '/', { waitUntil: 'domcontentloaded' });
   await mob.waitForFunction(() => window.__AETHERIA_READY === true, { timeout: 60000 });
+  await step('P0. 모바일 390×844 타이틀: Discord 버튼 배치·가로 넘침 없음', async () => {
+    const r = await mob.evaluate(() => {
+      const b = document.getElementById('btnDiscordLogin'); const rc = b.getBoundingClientRect(); const g = document.getElementById('btnGoogleCustom').getBoundingClientRect();
+      return { overflow: document.documentElement.scrollWidth <= window.innerWidth + 1, visible: !b.classList.contains('hidden') && rc.width > 0 && rc.height > 0, l: rc.left, r: rc.right, t: rc.top, bt: rc.bottom, vw: innerWidth, vh: innerHeight, below: rc.top >= g.bottom - 1, titleVisible: !document.getElementById('titleScreen').classList.contains('hidden') };
+    });
+    assert(r.overflow && r.visible && r.l >= 0 && r.r <= r.vw && r.t >= 0 && r.bt <= r.vh && r.below && r.titleVisible, JSON.stringify(r));
+  });
   await step('P1. 모바일 390×844: 타이틀 → 게스트 → 시작 · 터치 컨트롤 · 가로 넘침 없음', async () => {
     await mob.evaluate(() => { localStorage.removeItem('aetheria_save_v3'); });
     await mob.tap('#btnGuest'); await sleep(500);
@@ -423,6 +518,17 @@ async function step(name, fn) {
     await mob.evaluate(() => window.__AETHERIA__.openModal('inventory')); await sleep(400);
     const m2 = await mob.evaluate(() => { const r = document.querySelector('#modal-inventory').getBoundingClientRect(); return { w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, overflow: document.documentElement.scrollWidth <= innerWidth + 1 }; });
     assert(m2.w <= m2.vw && m2.h <= m2.vh && m2.overflow, JSON.stringify(m2));
+    // 모바일 설정 → 계정 탭: Discord 로그인 버튼 표시 · 가로 넘침 없음
+    await mob.evaluate(() => { window.__AETHERIA__.closeModals(); window.__AETHERIA__.openModal('settings'); }); await sleep(300);
+    await mob.evaluate(() => document.querySelector('#settingsTabs [data-tab="account"]').click()); await sleep(250);
+    const m3 = await mob.evaluate(() => {
+      const d = document.querySelector('#settingsPane .acct-logins .btn-discord'); const r = d ? d.getBoundingClientRect() : null;
+      const pane = document.getElementById('settingsPane'); const pr = pane.getBoundingClientRect();
+      return { has: !!d, overflow: document.documentElement.scrollWidth <= innerWidth + 1, r: r ? { l: r.left, r: r.right, w: r.width } : null, vw: innerWidth, pane: { l: pr.left, r: pr.right }, paneOverflowX: pane.scrollWidth <= pane.clientWidth + 1 };
+    });
+    assert(m3.has && m3.overflow && m3.paneOverflowX && m3.r.l >= m3.pane.l - 1 && m3.r.r <= m3.pane.r + 1, JSON.stringify(m3));
+    await mob.screenshot({ path: path.join('/workspace/work/aeth-test', 'e2e_mobile_settings_account.png') });
+    await mob.evaluate(() => window.__AETHERIA__.closeModals()); await sleep(200);
   });
   await step('P2. 모바일 콘솔 오류 0건', async () => { assert(mobErrors.length === 0, mobErrors.join(' | ')); });
   await mob.close();

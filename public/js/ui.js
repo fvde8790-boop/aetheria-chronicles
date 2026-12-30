@@ -20,6 +20,9 @@ const DEFAULT_KEYS = {
 };
 const NPC_ICONS = { arthur: '🧙', garen: '🔨', rina: '🪙', sera: '🛡️' };
 const NPC_ROLES = { arthur: '마을 원로', garen: '대장장이', rina: '잡화 상인', sera: '모험자 길드장' };
+// 로그인 버튼·계정 배지용 인라인 아이콘 (Discord 공식 마크 / Google G)
+const DC_SVG = '<svg viewBox="0 0 127.14 96.36" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path d="M107.7 8.07A105.15 105.15 0 0 0 81.47 0a72.06 72.06 0 0 0-3.36 6.83 97.68 97.68 0 0 0-29.11 0A72.37 72.37 0 0 0 45.64 0a105.89 105.89 0 0 0-26.25 8.09C2.79 32.65-1.71 56.6.54 80.21a105.73 105.73 0 0 0 32.17 16.15 77.7 77.7 0 0 0 6.89-11.11 68.42 68.42 0 0 1-10.85-5.18c.91-.66 1.8-1.34 2.66-2a75.57 75.57 0 0 0 64.32 0c.87.71 1.76 1.39 2.66 2a68.68 68.68 0 0 1-10.87 5.19 77 77 0 0 0 6.89 11.1 105.25 105.25 0 0 0 32.19-16.14c2.64-27.38-4.51-51.11-18.9-72.15ZM42.45 65.69C36.18 65.69 31 60 31 53s5-12.74 11.43-12.74S54 46 53.89 53s-5.05 12.69-11.44 12.69Zm42.24 0C78.41 65.69 73.25 60 73.25 53s5-12.74 11.44-12.74S96.23 46 96.12 53s-5.04 12.69-11.43 12.69Z"/></svg>';
+const G_SVG = '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.57 5.57 0 0 1-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09A11.99 11.99 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.27 14.29A7.19 7.19 0 0 1 4.89 12c0-.8.14-1.57.38-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.94.47 3.77 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.69 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"/></svg>';
 
 export function keyLabel(code) {
   if (!code) return '—';
@@ -62,6 +65,7 @@ export class UI {
       h.onStartGame && h.onStartGame(this.selectedCls, name);
     });
     $('btnGoogleCustom')?.addEventListener('click', () => h.onLoginGoogle && h.onLoginGoogle());
+    $('btnDiscordLogin')?.addEventListener('click', () => h.onLoginDiscord && h.onLoginDiscord());
     $('btnRespawn')?.addEventListener('click', () => h.onRespawn && h.onRespawn());
     // HUD 버튼
     document.querySelectorAll('.hud-btn').forEach((b) => b.addEventListener('click', () => {
@@ -142,18 +146,39 @@ export class UI {
   }
   updateLoginUI(user, config) {
     this.config = config || this.config;
+    const cfg = this.config || {};
     const acc = $('titleAccount');
-    const gWrap = $('googleBtn'), gCustom = $('btnGoogleCustom');
+    const gWrap = $('googleBtnWrap'), gCustom = $('btnGoogleCustom'), gBtn = $('googleBtn');
+    const dBtn = $('btnDiscordLogin');
+    const gOn = !!cfg.googleLoginEnabled, dOn = !!cfg.discordLoginEnabled;
     if (user) {
-      if (acc) acc.innerHTML = `✅ <b>${user.name}</b> (${user.email}) — 클라우드 세이브가 자동 동기화됩니다.`;
-      if (gWrap) gWrap.innerHTML = '';
+      const provider = user.provider === 'discord' ? 'discord' : 'google';
+      const pLabel = provider === 'discord' ? 'Discord' : 'Google';
+      const badge = `<span class="provider-badge provider-${provider}" title="${pLabel} 계정으로 로그인됨">${provider === 'discord' ? DC_SVG : G_SVG}${pLabel}</span>`;
+      if (acc) {
+        const pic = user.picture ? `<img src="${this._esc(user.picture)}" alt="" referrerpolicy="no-referrer">` : (provider === 'discord' ? '🎮' : '👤');
+        acc.innerHTML = `<span class="tc-user"><span class="tc-avatar">${pic}</span><b>${this._esc(user.name || '모험가')}</b>${badge}${user.email ? `<span class="tc-email">(${this._esc(user.email)})</span>` : ''}</span><span class="tc-sub">— 클라우드 세이브가 자동 동기화됩니다.</span>`;
+      }
+      if (gWrap) gWrap.classList.add('hidden');
+      if (gBtn) gBtn.innerHTML = '';
       if (gCustom) gCustom.classList.add('hidden');
-    } else if (this.config?.googleLoginEnabled) {
-      if (acc) acc.textContent = 'Google로 로그인하면 어느 기기에서든 모험을 이어갈 수 있어요.';
+      if (dBtn) dBtn.classList.add('hidden');
+      return;
+    }
+    // 게스트(로그아웃) 상태 — 두 제공자 버튼을 모두 보여주고, 미설정 안내를 명확히 표시
+    if (dBtn) dBtn.classList.remove('hidden');
+    if (gWrap) gWrap.classList.remove('hidden');
+    if (gOn) {
+      if (gCustom) gCustom.classList.add('hidden'); // Google 공식 버튼(GIS)이 #googleBtn에 렌더됨
     } else {
-      if (acc) acc.textContent = '게스트 모드 — 진행 상황은 이 기기에 자동 저장됩니다. (Google 로그인은 GOOGLE_CLIENT_ID 설정 시 활성화)';
-      if (gWrap) gWrap.innerHTML = '';
+      if (gBtn) gBtn.innerHTML = '';
       if (gCustom) { gCustom.classList.remove('hidden'); gCustom.innerHTML = '<span class="g-icon">G</span> Google로 로그인'; }
+    }
+    if (acc) {
+      if (gOn && dOn) acc.textContent = 'Google 또는 Discord로 로그인하면 어느 기기에서든 모험을 이어갈 수 있어요.';
+      else if (dOn) acc.textContent = 'Discord로 로그인하면 어느 기기에서든 모험을 이어갈 수 있어요.';
+      else if (gOn) acc.textContent = 'Google로 로그인하면 어느 기기에서든 모험을 이어갈 수 있어요. · Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중';
+      else acc.innerHTML = '<span>Google 로그인 키(GOOGLE_CLIENT_ID) 설정 대기 중 — 게스트 모드로 자동 저장돼요.</span><span>Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중 — 게스트 모드로 자동 저장돼요.</span>';
     }
   }
 
@@ -655,20 +680,46 @@ export class UI {
       pane.appendChild(reset);
     } else {
       const user = h.getUser ? h.getUser() : null; const cfg = this.config || {};
+      const gOn = !!cfg.googleLoginEnabled, dOn = !!cfg.discordLoginEnabled;
+      const provider = user && user.provider === 'discord' ? 'discord' : 'google';
+      const pLabel = provider === 'discord' ? 'Discord' : 'Google';
+      const esc = (s) => this._esc(s);
       const status = el('div', 'acct-status');
-      status.innerHTML = `<div class="acct-avatar">${user ? (user.picture ? `<img src="${user.picture}" alt="">` : '👤') : '🎮'}</div><div><div style="font-weight:700;font-size:14.5px">${user ? `${user.name}` : '게스트 모드'}</div><div class="dim" style="font-size:12px">${user ? user.email : (cfg.googleLoginEnabled ? 'Google로 로그인하면 클라우드에 저장됩니다' : '로컬 저장소에 자동 저장됩니다')}</div></div>`;
+      const avatar = user ? (user.picture ? `<img src="${esc(user.picture)}" alt="" referrerpolicy="no-referrer">` : '👤') : '🎮';
+      const nameRow = user
+        ? `<span>${esc(user.name || '모험가')}</span><span class="provider-badge provider-${provider}">${provider === 'discord' ? DC_SVG : G_SVG}${pLabel}</span>`
+        : '게스트 모드';
+      const subText = user
+        ? (user.email || `${pLabel} 계정으로 로그인됨 · 클라우드 세이브 자동 동기화`)
+        : ((gOn || dOn) ? '로그인하면 어느 기기에서든 모험을 이어갈 수 있어요' : '로컬 저장소(이 기기)에 자동 저장됩니다');
+      status.innerHTML = `<div class="acct-avatar">${avatar}</div><div><div style="font-weight:700;font-size:14.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">${nameRow}</div><div class="dim" style="font-size:12px">${subText}</div></div>`;
       pane.appendChild(status);
       const btns = el('div', 'acct-btns');
       const mk = (label, cls, fn) => { const b = el('button', `btn ${cls}`, label); b.addEventListener('click', fn); btns.appendChild(b); };
-      if (user) mk('🚪 Google 로그아웃', 'btn-ghost', () => h.onLogout && h.onLogout());
-      else mk('🔑 Google 로그인', 'btn-ghost', () => h.onLoginGoogle && h.onLoginGoogle());
+      if (user) {
+        mk(`🚪 ${pLabel} 로그아웃`, 'btn-ghost', () => h.onLogout && h.onLogout());
+      } else {
+        // 로그인 버튼: Google(흰색 공식풍) 바로 아래에 Discord(#5865F2 블러플 + 컨트롤러 마크)
+        const logins = el('div', 'acct-logins');
+        const gb = el('button', 'btn btn-google', '<span class="g-icon">G</span> Google로 로그인');
+        gb.addEventListener('click', () => h.onLoginGoogle && h.onLoginGoogle());
+        const db = el('button', 'btn btn-discord', `<span class="dc-icon">${DC_SVG}</span> Discord로 로그인`);
+        db.addEventListener('click', () => h.onLoginDiscord && h.onLoginDiscord());
+        logins.append(gb, db);
+        pane.appendChild(logins);
+        const hints = el('div', 'acct-hints');
+        if (gOn && dOn) hints.appendChild(el('div', 'set-hint', 'Google · Discord 로그인 활성화 — 어느 기기에서든 클라우드 세이브가 동기화됩니다.'));
+        if (!gOn) hints.appendChild(el('div', 'set-hint', 'Google 로그인 키(GOOGLE_CLIENT_ID) 설정 대기 중 — 게스트 모드로 자동 저장돼요.'));
+        if (!dOn) hints.appendChild(el('div', 'set-hint', 'Discord 로그인 키(DISCORD_CLIENT_ID/SECRET) 설정 대기 중 — 게스트 모드로 자동 저장돼요.'));
+        pane.appendChild(hints);
+      }
       mk('💾 지금 저장', 'btn-ghost', () => h.onSaveManual && h.onSaveManual());
       mk('📤 세이브 내보내기 (JSON)', 'btn-ghost', () => h.onExportSave && h.onExportSave());
       mk('📥 세이브 불러오기', 'btn-ghost', () => h.onImportSave && h.onImportSave());
       mk('🧙 캐릭터 변경', 'btn-ghost', () => { this.closeModals(); h.onChangeClass && h.onChangeClass(); });
       mk('🗑 새 게임 (처음부터)', 'btn-ghost', () => { this.closeModals(); h.onNewGame && h.onNewGame(); });
       pane.appendChild(btns);
-      pane.appendChild(el('div', 'set-hint', `저장 방식: ${cfg.store === 'file' ? '서버 JSON 파일 (Render 무료 플랜은 재배포 시 초기화될 수 있어요)' : cfg.store === 'redis' ? 'Upstash Redis (영구 저장)' : cfg.store === 'postgres' ? 'PostgreSQL (영구 저장)' : '알 수 없음'} · Google 로그인: ${cfg.googleLoginEnabled ? '활성화' : '미설정 (GOOGLE_CLIENT_ID)'}`));
+      pane.appendChild(el('div', 'set-hint', `저장 방식: ${cfg.store === 'file' ? '서버 JSON 파일 (Render 무료 플랜은 재배포 시 초기화될 수 있어요)' : cfg.store === 'redis' ? 'Upstash Redis (영구 저장)' : cfg.store === 'postgres' ? 'PostgreSQL (영구 저장)' : '알 수 없음'} · Google 로그인: ${gOn ? '활성화' : '미설정 (GOOGLE_CLIENT_ID)'} · Discord 로그인: ${dOn ? '활성화' : '미설정 (DISCORD_CLIENT_ID/SECRET)'}`));
     }
   }
   _range(key, min, max, step, suffix = '', isAudio = false) {
@@ -708,8 +759,8 @@ export class UI {
       const cfg = this.config || {};
       const scoreFmt = (r) => this.lbSort === 'gold' ? `🪙 ${fmt(r.gold)}` : this.lbSort === 'boss' ? `🐉 ${r.bossClears}회` : this.lbSort === 'speed' ? (r.bossTimeMs ? `${Math.floor(r.bossTimeMs / 60000)}:${String(Math.floor(r.bossTimeMs % 60000 / 1000)).padStart(2, '0')}` : '—') : `Lv.${r.level}`;
       if (!this.lbRows.length) {
-        list.innerHTML = '<div class="dim" style="padding:18px;text-align:center">아직 기록이 없어요. Google로 로그인하고 첫 번째 전설이 되어 보세요!</div>';
-        note.textContent = cfg.googleLoginEnabled ? 'Google 로그인 후 세이브가 서버에 저장되면 순위표에 자동 등록됩니다.' : '현재 서버에 GOOGLE_CLIENT_ID가 설정되지 않아 로그인 순위표는 비어 있습니다. 게스트 기록은 이 기기에 저장됩니다.';
+        list.innerHTML = '<div class="dim" style="padding:18px;text-align:center">아직 기록이 없어요. Google 또는 Discord로 로그인하고 첫 번째 전설이 되어 보세요!</div>';
+        note.textContent = (cfg.googleLoginEnabled || cfg.discordLoginEnabled) ? '로그인 후 세이브가 서버에 저장되면 순위표에 자동 등록됩니다.' : '현재 서버에 로그인 키(GOOGLE_CLIENT_ID / DISCORD_CLIENT_ID·SECRET)가 설정되지 않아 로그인 순위표는 비어 있습니다. 게스트 기록은 이 기기에 저장됩니다.';
         return;
       }
       list.innerHTML = '';
@@ -717,7 +768,7 @@ export class UI {
         const row = el('div', `lb-row${r.rank <= 3 ? ' top' + r.rank : ''}${data.me && data.me.rank === r.rank ? ' me' : ''}`, `<div class="lb-rank">${r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank}</div><div class="lb-name">${this._esc(r.name)} <span class="dim">${CLASSES[r.cls]?.name || ''}</span></div><div class="lb-meta">Lv.${r.level} · 🐉 ${r.bossClears} · 🪙 ${fmt(r.gold)}</div><div class="lb-score">${scoreFmt(r)}</div>`);
         list.appendChild(row);
       });
-      note.textContent = `총 ${data.total}명의 모험자 · Google 로그인 세이브 기준으로 자동 갱신됩니다.` + (data.me ? ` 내 순위: ${data.me.rank}위` : '');
+      note.textContent = `총 ${data.total}명의 모험자 · 로그인(Google/Discord) 세이브 기준으로 자동 갱신됩니다.` + (data.me ? ` 내 순위: ${data.me.rank}위` : '');
     } catch (err) {
       if (list) list.innerHTML = '<div class="dim">순위표 서버에 연결하지 못했어요.</div>';
     }

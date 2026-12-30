@@ -3,6 +3,8 @@
 에테리아 연대기는 **Google Identity Services (GIS)** 로 로그인합니다. 서버는 Google이 발급한 ID 토큰(JWT)을 `google-auth-library`로 검증하고, 성공하면 HttpOnly 서명 세션 쿠키(30일)를 발급합니다. 비밀번호는 어디에도 저장되지 않습니다.
 
 > `GOOGLE_CLIENT_ID`가 없어도 게임은 그대로 동작합니다 — 타이틀에서 **게스트로 모험 시작**을 누르면 이 기기(`localStorage`)에 자동 저장됩니다.
+>
+> 🎮 **Discord 로그인**도 나란히 지원합니다 → [DISCORD_LOGIN_SETUP.md](DISCORD_LOGIN_SETUP.md). 두 로그인은 같은 세션 쿠키(`SESSION_SECRET`)와 같은 세이브 저장소를 씁니다.
 
 ## 1. Google Cloud 프로젝트 만들기 (무료)
 1. <https://console.cloud.google.com/> 접속 → 상단 프로젝트 선택 → **새 프로젝트** (예: `aetheria-chronicles`)

@@ -2,7 +2,7 @@
   "name": "aetheria-chronicles",
   "version": "1.0.0",
   "private": true,
-  "description": "⚔️ 에테리아 연대기 (Aetheria Chronicles) — 중세 판타지 3D 오픈월드 웹 RPG (기사·마법사·궁수, 드래곤 보스 이그니스, Google 로그인, 클라우드 세이브)",
+  "description": "⚔️ 에테리아 연대기 (Aetheria Chronicles) — 중세 판타지 3D 오픈월드 웹 RPG (기사·마법사·궁수, 드래곤 보스 이그니스, Google·Discord 로그인, 클라우드 세이브)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

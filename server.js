@@ -1,7 +1,7 @@
 // ⚔️ 에테리아 연대기 (Aetheria Chronicles) — 서버
 // 실행: npm install && npm start → http://localhost:3000
-// 기능: 정적 파일 서빙 · Google Identity Services 로그인(ID 토큰 검증) · 서명 세션 쿠키 ·
-//       클라우드 세이브(GET/POST /api/save) · 리더보드(/api/leaderboard) · 상태(/healthz)
+// 기능: 정적 파일 서빙 · Google Identity Services 로그인(ID 토큰 검증) · Discord OAuth2 로그인(Authorization Code) ·
+//       서명 세션 쿠키 · 클라우드 세이브(GET/POST /api/save) · 리더보드(/api/leaderboard) · 상태(/healthz)
 // 저장소: Upstash Redis(REST) → Postgres(DATABASE_URL) → 로컬 JSON 파일(data/store.json) 순으로 자동 선택
 const express = require('express');
 const fs = require('fs');
@@ -14,9 +14,17 @@ const GAME_NAME = '에테리아 연대기';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'store.json');
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
+const DISCORD_CLIENT_ID = (process.env.DISCORD_CLIENT_ID || '').trim();
+const DISCORD_CLIENT_SECRET = (process.env.DISCORD_CLIENT_SECRET || '').trim();
+const DISCORD_REDIRECT_URI = (process.env.DISCORD_REDIRECT_URI || '').trim();
+const PUBLIC_URL = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+const DISCORD_LOGIN_ENABLED = Boolean(DISCORD_CLIENT_ID && DISCORD_CLIENT_SECRET);
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const SESSION_DAYS = 30;
+const SESSION_MAX_AGE_MS = SESSION_DAYS * 24 * 3600 * 1000;
 const COOKIE_NAME = 'aeth_sid';
+const STATE_COOKIE_NAME = 'aeth_oauth_state';
+const STATE_TTL_MS = 10 * 60 * 1000;
 const MAX_SAVE_BYTES = 200 * 1024;
 const MAX_SAVES = 5000;
 const CLASSES = ['knight', 'mage', 'archer'];
@@ -118,7 +126,7 @@ function signSession(payload) {
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
   return `${body}.${sig}`;
 }
-function parseSession(token) {
+function verifySigned(token) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const [body, sig] = token.split('.');
   const expect = crypto.createHmac('sha256', SESSION_SECRET).update(body).digest('base64url');
@@ -126,9 +134,14 @@ function parseSession(token) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   try {
     const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-    if (!payload || typeof payload.uid !== 'string' || !payload.exp || payload.exp < Date.now()) return null;
+    if (!payload || typeof payload !== 'object' || !payload.exp || payload.exp < Date.now()) return null;
     return payload;
   } catch (_) { return null; }
+}
+function parseSession(token) {
+  const payload = verifySigned(token);
+  if (!payload || typeof payload.uid !== 'string') return null;
+  return payload;
 }
 function readCookie(req, name) {
   const raw = req.headers.cookie || '';
@@ -139,14 +152,27 @@ function readCookie(req, name) {
   }
   return null;
 }
+function isSecureReq(req) {
+  return Boolean(req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https');
+}
+function appendCookie(res, value) {
+  const prev = res.getHeader('Set-Cookie');
+  res.setHeader('Set-Cookie', prev ? [].concat(prev, value) : [value]);
+}
 function setSessionCookie(req, res, payload) {
   const token = signSession(payload);
-  const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const maxAge = SESSION_DAYS * 24 * 3600;
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`);
+  const maxAge = Math.floor(SESSION_MAX_AGE_MS / 1000);
+  appendCookie(res, `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isSecureReq(req) ? '; Secure' : ''}`);
 }
 function clearSessionCookie(req, res) {
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  appendCookie(res, `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+}
+function setStateCookie(req, res, state) {
+  const token = signSession({ typ: 'discord_state', state, exp: Date.now() + STATE_TTL_MS });
+  appendCookie(res, `${STATE_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/api/auth/discord; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(STATE_TTL_MS / 1000)}${isSecureReq(req) ? '; Secure' : ''}`);
+}
+function clearStateCookie(req, res) {
+  appendCookie(res, `${STATE_COOKIE_NAME}=; Path=/api/auth/discord; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 function currentUser(req) {
   return parseSession(readCookie(req, COOKIE_NAME));
@@ -172,6 +198,67 @@ async function verifyGoogleToken(credential) {
   if (!p || !p.sub || !p.email) throw new Error('bad_payload');
   if (p.email_verified === false) throw new Error('email_unverified');
   return { sub: p.sub, email: p.email, name: p.name || p.email.split('@')[0], picture: p.picture || '' };
+}
+
+// ---------------------------------------------------------------------------
+// Discord OAuth2 로그인 (Authorization Code + CSRF state 쿠키)
+// ---------------------------------------------------------------------------
+function resolveDiscordRedirectUri(req) {
+  if (DISCORD_REDIRECT_URI) return DISCORD_REDIRECT_URI;
+  if (PUBLIC_URL) return `${PUBLIC_URL}/api/auth/discord/callback`;
+  // trust proxy=1 이므로 Render 리버스 프록시 뒤에서도 req.protocol이 https로 해석됨
+  return `${req.protocol}://${req.get('host')}/api/auth/discord/callback`;
+}
+function safeEqualStr(a, b) {
+  const x = Buffer.from(String(a || '')); const y = Buffer.from(String(b || ''));
+  return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+function discordAvatarUrl(info) {
+  const id = String(info && info.id || '');
+  if (info && info.avatar) {
+    const ext = String(info.avatar).startsWith('a_') ? 'gif' : 'png';
+    return `https://cdn.discordapp.com/avatars/${encodeURIComponent(id)}/${encodeURIComponent(info.avatar)}.${ext}?size=128`;
+  }
+  let idx = 0;
+  try { idx = Number((BigInt(id) >> 22n) % 6n); } catch (_) { idx = 0; }
+  return `https://cdn.discordapp.com/embed/avatars/${idx}.png`;
+}
+function discordDisplayName(info) {
+  const raw = String((info && (info.global_name || info.username)) || '').trim();
+  return raw.slice(0, 24) || '모험가';
+}
+async function exchangeDiscordCode(code, redirectUri) {
+  const body = new URLSearchParams({
+    client_id: DISCORD_CLIENT_ID,
+    client_secret: DISCORD_CLIENT_SECRET,
+    grant_type: 'authorization_code',
+    code: String(code),
+    redirect_uri: redirectUri,
+  });
+  const res = await fetch('https://discord.com/api/oauth2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: body.toString(),
+  });
+  if (!res.ok) throw new Error(`discord_token_http_${res.status}`);
+  const data = await res.json();
+  if (!data || typeof data.access_token !== 'string' || !data.access_token) throw new Error('discord_token_invalid');
+  return data;
+}
+async function fetchDiscordProfile(accessToken) {
+  const res = await fetch('https://discord.com/api/users/@me', {
+    headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+  });
+  if (!res.ok) throw new Error(`discord_user_http_${res.status}`);
+  const info = await res.json();
+  if (!info || !info.id) throw new Error('discord_user_invalid');
+  return info;
+}
+function publicUser(u) {
+  if (!u) return null;
+  const uid = String(u.uid || '');
+  const provider = u.provider || (uid.startsWith('discord:') ? 'discord' : 'google');
+  return { name: u.name || '모험가', email: u.email || '', picture: u.picture || '', provider };
 }
 
 // ---------------------------------------------------------------------------
@@ -243,7 +330,7 @@ app.use((req, res, next) => {
 });
 
 app.get('/healthz', async (req, res) => {
-  res.json({ status: 'ok', game: GAME_NAME, version: VERSION, store: store.kind, googleLogin: !!GOOGLE_CLIENT_ID, time: new Date().toISOString() });
+  res.json({ status: 'ok', game: GAME_NAME, version: VERSION, store: store.kind, googleLogin: !!GOOGLE_CLIENT_ID, discordLogin: DISCORD_LOGIN_ENABLED, time: new Date().toISOString() });
 });
 
 app.get('/api/config', (req, res) => {
@@ -252,6 +339,7 @@ app.get('/api/config', (req, res) => {
     version: VERSION,
     googleClientId: GOOGLE_CLIENT_ID || null,
     googleLoginEnabled: !!GOOGLE_CLIENT_ID,
+    discordLoginEnabled: DISCORD_LOGIN_ENABLED,
     store: store.kind,
     persistent: store.kind !== 'file',
   });
@@ -261,14 +349,76 @@ app.post('/api/auth/google', async (req, res) => {
   try {
     const info = await verifyGoogleToken(req.body && req.body.credential);
     const uid = 'g_' + crypto.createHash('sha256').update(info.sub).digest('hex').slice(0, 24);
-    const user = { uid, name: info.name.slice(0, 24), email: info.email, picture: info.picture };
+    const user = { uid, provider: 'google', providerId: info.sub, name: info.name.slice(0, 24), email: info.email, picture: info.picture };
     await store.set(`user:${uid}`, user);
-    setSessionCookie(req, res, { uid, exp: Date.now() + SESSION_DAYS * 24 * 3600 * 1000 });
-    res.json({ ok: true, user: { name: user.name, email: user.email, picture: user.picture } });
+    setSessionCookie(req, res, { uid, provider: 'google', exp: Date.now() + SESSION_MAX_AGE_MS });
+    res.json({ ok: true, user: publicUser(user) });
   } catch (err) {
     const code = err.message === 'google_not_configured' ? 503 : 401;
     const msg = err.message === 'google_not_configured' ? 'GOOGLE_CLIENT_ID가 설정되지 않았어요' : 'Google 로그인 토큰을 확인하지 못했어요';
     res.status(code).json({ ok: false, error: msg });
+  }
+});
+
+// Discord OAuth2 시작 — CSRF state를 서명 쿠키에 담고 Discord 인증 화면으로 보냄
+app.get('/api/auth/discord', (req, res) => {
+  const wantsJson = req.query.format === 'json' || String(req.headers.accept || '').includes('application/json');
+  if (!DISCORD_LOGIN_ENABLED) {
+    if (wantsJson) return res.status(503).json({ ok: false, error: 'discord_not_configured', message: 'DISCORD_CLIENT_ID/DISCORD_CLIENT_SECRET가 설정되지 않았어요' });
+    return res.redirect(302, '/?auth_error=discord_not_configured');
+  }
+  const state = crypto.randomBytes(24).toString('base64url');
+  setStateCookie(req, res, state);
+  const redirectUri = resolveDiscordRedirectUri(req);
+  const query = [
+    `client_id=${encodeURIComponent(DISCORD_CLIENT_ID)}`,
+    `redirect_uri=${encodeURIComponent(redirectUri)}`,
+    'response_type=code',
+    'scope=identify%20email',
+    `state=${encodeURIComponent(state)}`,
+  ].join('&');
+  res.redirect(302, `https://discord.com/oauth2/authorize?${query}`);
+});
+
+// Discord OAuth2 콜백 — state 검증 → code 교환 → 프로필 조회 → 공용 세션 쿠키 발급
+app.get('/api/auth/discord/callback', async (req, res) => {
+  const wantsJson = req.query.format === 'json' || String(req.headers.accept || '').includes('application/json');
+  const fail = (code, status = 400) => {
+    if (wantsJson) return res.status(status).json({ ok: false, error: code });
+    return res.redirect(302, `/?auth_error=${encodeURIComponent(code)}`);
+  };
+  clearStateCookie(req, res);
+  if (!DISCORD_LOGIN_ENABLED) return fail('discord_not_configured', 503);
+  if (req.query.error) return fail(req.query.error === 'access_denied' ? 'discord_denied' : 'discord_error', 400);
+  const stateCookie = verifySigned(readCookie(req, STATE_COOKIE_NAME));
+  const qState = typeof req.query.state === 'string' ? req.query.state : '';
+  if (!stateCookie || stateCookie.typ !== 'discord_state' || !safeEqualStr(stateCookie.state, qState)) {
+    return fail('discord_state_mismatch', 400);
+  }
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  if (!code) return fail('discord_error', 400);
+  try {
+    const redirectUri = resolveDiscordRedirectUri(req);
+    const token = await exchangeDiscordCode(code, redirectUri);
+    const info = await fetchDiscordProfile(token.access_token);
+    const uid = `discord:${info.id}`;
+    const prev = await store.get(`user:${uid}`);
+    const user = {
+      ...(prev && typeof prev === 'object' ? prev : {}),
+      uid,
+      provider: 'discord',
+      providerId: String(info.id),
+      name: discordDisplayName(info),
+      email: info.email || (prev && prev.email) || '',
+      picture: discordAvatarUrl(info),
+      updatedAt: new Date().toISOString(),
+    };
+    await store.set(`user:${uid}`, user);
+    setSessionCookie(req, res, { uid, provider: 'discord', exp: Date.now() + SESSION_MAX_AGE_MS });
+    res.redirect(302, '/?auth=discord_ok');
+  } catch (err) {
+    console.warn('[auth/discord] 로그인 실패:', err.message);
+    return fail('discord_failed', 502);
   }
 });
 
@@ -277,7 +427,7 @@ app.get('/api/auth/me', (req, res) => {
   if (!s) return res.json({ ok: false, user: null });
   store.get(`user:${s.uid}`).then((u) => {
     if (!u) return res.json({ ok: false, user: null });
-    res.json({ ok: true, user: { name: u.name, email: u.email, picture: u.picture } });
+    res.json({ ok: true, user: publicUser({ ...u, uid: u.uid || s.uid }) });
   }).catch(() => res.status(500).json({ ok: false, user: null }));
 });
 
@@ -360,4 +510,4 @@ if (require.main === module) {
   app.listen(PORT, () => console.log(`⚔️ ${GAME_NAME} v${VERSION} → http://localhost:${PORT}`));
 }
 
-module.exports = { app, VERSION, GAME_NAME, signSession, COOKIE_NAME };
+module.exports = { app, VERSION, GAME_NAME, signSession, COOKIE_NAME, STATE_COOKIE_NAME, resolveDiscordRedirectUri, discordAvatarUrl, publicUser };
