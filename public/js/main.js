@@ -13,8 +13,9 @@ const DEFAULT_KEYS = {
   skill1: 'Digit1', skill2: 'Digit2', skill3: 'Digit3', skill4: 'Digit4', potionHp: 'KeyQ', potionMp: 'KeyE',
   inventory: 'KeyI', quests: 'KeyJ', map: 'KeyM', lockOn: 'Tab', settings: 'Escape',
 };
+const IS_TOUCH = (typeof window !== 'undefined') && (('ontouchstart' in window) || (navigator.maxTouchPoints > 0 && !(window.matchMedia && window.matchMedia('(pointer: fine)').matches)));
 const DEFAULT_SETTINGS = {
-  quality: 'high', shadows: 'high', resScale: 1.0, viewDistance: 240, showFps: false, targetFps: 60,
+  quality: IS_TOUCH ? 'medium' : 'high', shadows: IS_TOUCH ? 'medium' : 'high', resScale: IS_TOUCH ? 0.85 : 1.0, viewDistance: IS_TOUCH ? 190 : 240, showFps: false, targetFps: 60,
   master: 0.8, bgm: 0.55, sfx: 0.8, muted: false,
   sensitivity: 1.0, invertY: false, fov: 65,
   keys: { ...DEFAULT_KEYS },
@@ -221,7 +222,7 @@ async function onGoogleCredential(resp) {
 function safeAudioInit() { try { audio.init(); } catch (_) {} }
 function applyAllSettings() {
   const s = settings;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * s.resScale);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_TOUCH ? 1.5 : 2) * s.resScale);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   const shadowLevel = s.shadows;
   renderer.shadowMap.enabled = shadowLevel !== 'off';
